@@ -1,0 +1,2 @@
+// Clothes used on the main page. The full photo collection is not part of the online version.
+Object.entries({"puffer_black":["Black puffer jacket","black puffer jacket"],"boots_brown":["Brown boots","brown boots"],"heel_black":["Black heels","black block heel shoes"],"sand_brown":["Brown sandals","brown sandals"],"bomber_navy":["Navy jacket","navy jacket"]}).forEach(([k,[name,q]])=>{GARMENTS[k]={name,src:"img/"+k+".png",shop:"https://www.google.com/search?tbm=shop&q="+encodeURIComponent(q)};});
