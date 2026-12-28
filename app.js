@@ -63,7 +63,7 @@ function headline(w){
   if(wet)return (wet.k==="rain"?"Rain":"Snow")+" from "+clock(wet.h)+". "+(wet.k==="rain"?"Take an umbrella.":say);
   return (w.k==="cloud"?"Cloudy but dry":w.day?"Clear and dry":"Clear tonight")+". "+say;
 }
-function setPlace(p,here){S.place=p;S.here=!!here;S.sheet=null;S.results=null;S.seek="";S.hours=false;S.i=0;save();drawAll();loadWeather();}
+function setPlace(p,here){S.place=p;S.here=!!here;S.sheet=null;S.results=null;S.seek="";S.hours=false;S.i=0;save();drawSheet();drawAll();loadWeather();}
 function locate(){
   const fail=(m)=>{$("spin")?.classList.remove("spin");S.sheet={type:"place",note:m};drawSheet();};
   if(!navigator.geolocation)return fail("This browser can\u2019t find your location. Search for your city.");
