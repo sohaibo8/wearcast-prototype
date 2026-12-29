@@ -328,8 +328,6 @@ function wearFor(plan,d,now,body){
   if(plan.id==="home")return [body<=3?["Hoodie","hoodie","hoodie"]:["T-shirt","tee","tee"],body<=4?["Joggers","joggers","joggers"]:["Shorts","shorts_navy","shorts_white"]];
   return null;
 }
-// how many photos the button will really show
-const planPhotos=(p)=>{if(!p.photos)return 0;const [cat,q]=p.photos,want=q&&findStyle(q);return LOOKS.filter((k)=>suits(k)&&(want?want(k):k.occ===cat)).length;};
 const PARTY=["trad","wedding"]; // worn with a shawl or coat, so the temperature matters less
 function savedFor(p){
   const w=view();if(!p||!w||p.id==="baby")return [];
@@ -337,18 +335,39 @@ function savedFor(p){
   const fits=(k)=>k.board?k.board===p.sport&&(k.band==="any"||k.band===band(w.feels)):(PARTY.includes(p.id)||near(k,7))&&(p.sport?want&&want(k)||own(k)===p.sport.toLowerCase():want?want(k)||own(k)===p.id:groupOf(k.id)===cat||own(k)===p.id);
   return S.pins.map(byId).filter((k)=>k&&fits(k)).sort((a,b)=>Math.abs(a.t-w.feels)-Math.abs(b.t-w.feels));
 }
+// three complete outfits for the plan, shown on Home: saved looks first, then inspiration for the same weather
+const FITS=3;
+function outfitsFor(p){
+  if(!p||!p.photos||["baby","home"].includes(p.id))return [];
+  const w=view(),mine=savedFor(p).filter(suits),party=PARTY.includes(p.id),day=Math.floor(Date.now()/864e5);
+  if(p.id==="sport"){
+    const wet=w.k==="rain",l=boardsFor(p.sport).filter((k)=>!mine.includes(k)).sort((a,b)=>wet?b.pieces.includes("anorak")-a.pieces.includes("anorak"):0);
+    return [...mine,...l];
+  }
+  const [cat,q]=p.photos,want=q&&findStyle(q),pool=LOOKS.filter((k)=>suits(k)&&!mine.includes(k)&&(want?want(k):k.occ===cat));
+  let close=[];for(const n of party?[99]:[4,8,12]){close=pool.filter((k)=>near(k,n));if(close.length>=FITS*2)break;}
+  const text=(k)=>(k.parts.join(" ")+" "+k.tags).toLowerCase(),value=(k)=>Math.min(k.parts.length,3)*2+(party&&/embroider|lehenga|dupatta|sherwani|waistcoat|suit|dress|elegant/.test(text(k))?4:0)-(/\bbrid(e|al)\b/.test(text(k))?8:0)-Math.abs(k.t-w.feels)*(party?.1:.4)+(mixed(k.id+day)%100)/30;
+  // not three photos from one photographer, and not three times the same clothes
+  const ranked=close.map((k)=>[value(k),k]).sort((a,b)=>b[0]-a[0]).map((x)=>x[1]),out=[],later=[],by={},same={};
+  for(const k of ranked){const n=k.parts[0];if(by[k.by]||same[n])later.push(k);else{by[k.by]=same[n]=1;out.push(k);}}
+  // one or two photos are no real choice: the plain clothes are better then
+  return mine.length||close.length>=FITS?[...mine,...out,...later]:[];
+}
+function fitCards(all){
+  const start=(S.fits||0)%Math.ceil(all.length/FITS)*FITS,some=all.slice(start,start+FITS);
+  return `<ul class="fits" aria-label="Outfits for ${esc(S.ask.name)}">${some.map((k)=>{const mine=S.pins.includes(k.id);return `<li class="fit"><button data-a="open" data-v="${k.id}" aria-label="Open ${esc(k.name)}">${k.board?picture(k):`<img alt="" src="${k.src}" onerror="this.closest('.fit').remove()">`}</button>${credit(k)}<p>${mine?`<i>${icon(P.hanger,14)}My closet</i>`:""}<span>${esc(k.name)}</span></p></li>`;}).join("")}</ul>${all.length>FITS?`<button class="chip others" data-a="others">Show 3 others</button>`:""}`;
+}
 function drawBot(){
   const el=$("bot"),p=S.ask;el.hidden=!wx();
   const face=`<svg class="face" aria-hidden="true" viewBox="0 0 40 40"><path d="M20 9V5" stroke="#12324A" stroke-width="2.500" stroke-linecap="round"/><circle cx="20" cy="4.500" r="2.500" fill="#F5A300"/><rect x="6" y="9" width="28" height="23" rx="9" fill="#12324A"/><g class="eyes" fill="#fff"><circle cx="15" cy="19.500" r="2.800"/><circle cx="25" cy="19.500" r="2.800"/></g><path d="M16 26q4 2.500 8 0" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>`;
   if(p){
-    const n=planPhotos(p),mine=savedFor(p).length;
-    const w=view(),d=dayAhead(w),sky=w.k==="rain"?"rain":w.k==="snow"?"snow":d.rain?"rain from "+clock(d.rain.h):d.snow?"snow from "+clock(d.snow.h):"dry",dark=p.when&&w.hrs[0].day===0?", dark":"";
-    el.innerHTML=`<div class="say told"><span class="bot">${face}</span><p role="status"><b>For ${esc(p.name)}${p.when?", "+whenText(p.when):""}</b><small>${esc(warning(w)||`${deg(w.now)}, feels like ${deg(w.feels)}, ${sky}${dark}`)}</small>${p.id==="baby"?`<small class="tip">${esc(babyTip(d,level(d.f)))}</small>`:""}</p><button class="again" data-a="again" aria-label="Ask about something else">${icon(P.x,18)}</button>${mine?`<button class="see mine" data-a="photos">${icon(P.hanger,20)}See your ${mine===1?"saved look":mine+" saved looks"}</button>`:n||p.photos&&p.sport?`<button class="see" data-a="photos">${icon(P.photos,20)}See photos for this</button>`:""}</div>`;
+        const w=view(),d=dayAhead(w),sky=w.k==="rain"?"rain":w.k==="snow"?"snow":d.rain?"rain from "+clock(d.rain.h):d.snow?"snow from "+clock(d.snow.h):"dry",dark=p.when&&w.hrs[0].day===0?", dark":"";
+    el.innerHTML=`<div class="say told"><span class="bot">${face}</span><p role="status"><b>For ${esc(p.name)}${p.when?", "+whenText(p.when):""}</b><small>${esc(warning(w)||`${deg(w.now)}, feels like ${deg(w.feels)}, ${sky}${dark}`)}</small>${p.id==="baby"?`<small class="tip">${esc(babyTip(d,level(d.f)))}</small>`:""}</p><button class="again" data-a="again" aria-label="Ask about something else">${icon(P.x,18)}</button></div>`;
   }else el.innerHTML=`<form class="say" id="askform"><label class="bot ring" for="askbox">${face}</label><input id="askbox" aria-label="Where are you going today?" placeholder="Where are you going today?" autocomplete="off" enterkeyhint="send" maxlength="80" value="${esc(S.askText)}"><button class="send" aria-label="Send">${icon("M12 19V5M6 11l6-6 6 6",20)}</button></form>${S.askMiss?`<p class="miss" role="status">I don\u2019t know that one yet. Try \u201crun at 5 am\u201d, \u201coffice tomorrow\u201d or \u201cwalk with my baby\u201d.</p>`:""}`;
 }
 function ask(text){
   S.askText=text.trim();if(!S.askText)return $("askbox").focus();
-  S.ask=readPlan(S.askText);S.askMiss=S.ask?"":S.askText;S.askAt=Date.now();
+  S.ask=readPlan(S.askText);S.fits=0;S.askMiss=S.ask?"":S.askText;S.askAt=Date.now();
   if(S.ask)document.activeElement?.blur();
   drawBot();drawTop();drawStage();if(!S.ask){const b=$("askbox");b.focus();b.select();}
 }
@@ -376,11 +395,14 @@ function takeLater(){
   if(d.rain){const when=w.k==="rain"&&!w.planned?"Raining now":"Rain at "+clock(d.rain.h);if(d.gust<UMBRELLA_MAX)add("Umbrella","img/umbrella.png",when);else if(now>=4)add("Rain jacket",GARMENTS.anorak.src,when);}
   if(d.lo<=(sport&&!SPORTS[S.ask.sport].indoor?5:2))add("Hat and gloves",GARMENTS.beanie_black.src,cold);
   const dressy=S.ask&&["trad","wedding","office","evening"].includes(S.ask.id),shawl=S.ask&&now<=3&&(S.ask.id==="trad"||S.ask.id==="wedding"&&southAsia());
+  // the outfits are photos, so what goes over them in this cold is named here
+  const over=S.ask&&PARTY.includes(S.ask.id)&&now<=3&&outfitsFor(S.ask).length&&(wearFor(S.ask,d,now,now)||[]).find((x)=>/coat|shawl/i.test(x[0]));
+  if(over)add(over[0],GARMENTS[over[S.style==="Women"?2:1]].src,"Over the outfit");
   if(d.lo<=6&&!shawl&&!sport)add("Scarf",GARMENTS.mustard_scarf.src,cold);
   if(sport&&w.hrs[0].day===0&&["Running","Hiking","Walking"].includes(S.ask.sport)){const sun=w.hrs.find((x)=>x.day);add("Small light",THINGS.torch,sun&&w.hrs[0].h<12?"Dark until "+clock(sun.h):"It\u2019s dark");}
   if(sport){}
   else if(now>=4&&later<=3)add(later===3?"Light jacket":"Warm jacket",(later===3?GARMENTS.denim:GARMENTS.zip_coat).src,cold);
-  else if(dressy&&now>=2&&later<now)add(later<=1?"Warm coat":"Coat",GARMENTS[S.style==="Women"?"beige":later<=1?"peacoat":"trench_coat"].src,cold);
+  else if(dressy&&!over&&now>=2&&later<now)add(later<=1?"Warm coat":"Coat",GARMENTS[S.style==="Women"?"beige":later<=1?"peacoat":"trench_coat"].src,cold);
   else if(now===3&&later<=2)add("Jumper",GARMENTS.foldnavy.src,cold);
   else if(now===2&&later<=1)add("Thicker jumper",GARMENTS.jumper.src,cold);
   if(S.ask&&S.ask.id==="home")return [];
@@ -415,6 +437,8 @@ function timeline(w){
 }
 function drawStage(){
   if(!wx()){$("stage").innerHTML=S.error?`<div class="none"><span>${esc(S.error)}</span><button class="chip" data-a="retry">Try again</button></div>`:!S.place&&S.started?`<div class="none"><span>Tell us where you are to see what to wear.</span><button class="big" data-a="locate">${icon(P.locate)}Use my location</button></div>`:"";return drawDock();}
+  const fits=outfitsFor(S.ask);
+  if(fits.length){$("stage").innerHTML=`<div class="choose">${fitCards(fits)}</div>`;return drawDock();}
   const list=wearNow();
   $("stage").innerHTML=`<ul class="wear${list.length===3||list.length>4?" three":""}" aria-label="What to wear now">${list.map(([name,src,why])=>`<li class="piece"><img alt="" src="${src}"><span>${esc(name)}</span>${why?`<small>${esc(why)}</small>`:""}</li>`).join("")}</ul>`;
   drawDock();
@@ -580,7 +604,7 @@ const DO={
   // from "what to wear" to photos of people dressed for the same thing, in the same weather
   unit:(v)=>{S.unit=v;save();drawAll();},
   temp:(v)=>{const on=document.querySelector(`.pin .t[data-v="${v}"]`),was=on.classList.contains("open");document.querySelectorAll(".pin .t.open").forEach((e)=>e.classList.remove("open"));if(!was)on.classList.add("open");},
-  photos:()=>{[S.cat,S.style2]=S.ask.photos;S.view="Lookbook";DO.tab("Wardrobe");},
+  others:()=>{S.fits=(S.fits||0)+1;drawStage();},
   again:()=>{S.ask=null;S.askText="";S.askMiss="";drawToday();$("askbox").focus();},
   cat:(v)=>{S.cat=v;S.style2="";drawWardrobe();},
   lookbook:()=>{S.view="Lookbook";DO.tab("Wardrobe");},
