@@ -26,7 +26,7 @@ const colourIcon=(k,z)=>`<svg aria-hidden="true" width="${z}" height="${z}" view
 const KEY="wearcast-1",weekend=[0,6].includes(new Date().getDay());
 const FRESH={started:false,style:"All",pins:[],groups:{},bubbles:["Office","Sport","Casual","Evening"].map((n)=>({id:n,name:n})),place:null,here:false,wx:null,unit:"C"};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY))||{};}catch{}
-const S={...FRESH,...saved,tab:"Today",view:"Lookbook",show:"All",look:null,sel:null,sheet:null,seekSport:null,style2:"",trail:[],ask:null,askText:"",askMiss:"",askAt:0,busy:false,error:"",results:null,seek:""};
+const S={...FRESH,...saved,tab:"Today",view:"Lookbook",show:"All",look:null,sel:null,pick:null,sheet:null,seekSport:null,style2:"",trail:[],ask:null,askText:"",askMiss:"",askAt:0,busy:false,error:"",results:null,seek:""};
 S.cat="All";
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(Object.fromEntries(Object.keys(FRESH).map((k)=>[k,S[k]]))));}catch{}};
 
@@ -121,11 +121,51 @@ LOOKS.forEach((k)=>{
 const partName=(x)=>cap1(PLAINWORD.reduce((t,[a,b])=>t.replace(a,b),x));
 // Google can only look at a photo that is on the internet; otherwise it gets the words
 // which part of the photo to show when there is no true picture of a piece
-const zoomOn=(x)=>/hat|cap|beanie|beret|glasses/.test(x)?"high":/pants|trousers|jeans|skirt|shorts|leggings|joggers/.test(x)?"low":/shoes|boots|sneakers|heels|sandals|loafers/.test(x)?"feet":"mid";
+const zoomOn=(x,n)=>n&&/jumper|sweater|neck|shirt|tee|\btop\b|tie|blouse|vest|waistcoat|polo/.test(x)?"chest":/\bhat|cap|beanie|beret|glasses/.test(x)?"high":/pants|trousers|jeans|skirt|shorts|leggings|joggers/.test(x)?"low":/shoes|boots|sneakers|heels|sandals|loafers/.test(x)?"feet":"mid";
+// a piece with an exact name goes straight to products; a bare "jacket" or a whole outfit needs the photo
+const shopFor=(k,what)=>"https://www.google.com/search?tbm=shop&q="+encodeURIComponent((k.style==="W"?"women\u2019s ":k.style==="M"?"men\u2019s ":"")+what);
+const exact=(what)=>/\S \S/.test(what||"");
 function onGoogle(k,what){
+  if(exact(what))return shopFor(k,what);
   const who=k.style==="W"?"women\u2019s ":k.style==="M"?"men\u2019s ":"",pic=/^https:/.test(k.src)?k.src.split("?")[0]+(/unsplash/.test(k.src)?"?w=1000&q=80&fm=jpg&fit=max":""):"";
-  if(pic)return "https://lens.google.com/uploadbyurl?url="+encodeURIComponent(pic)+"&q="+encodeURIComponent(what?`buy this ${who}${what}`:`buy each piece of this ${who}outfit`);
+  if(pic)return "https://lens.google.com/uploadbyurl?url="+encodeURIComponent(pic)+"&q="+encodeURIComponent(what?`buy ${who}${what} like this`:`list every piece in this ${who}outfit and where to buy the closest match`);
   return "https://www.google.com/search?tbm=shop&q="+encodeURIComponent(who+(what||k.parts.join(", ")));
+}
+
+// any piece in the photo: the person taps it, and Google gets only that part. x, y and size are shares of the photo
+const SIZES=[.09,.16,.24,.36,.52,.75],canPick=(k)=>/^https:\/\/images\.unsplash/.test(k.src);
+function pickBox(){const f=SIZES[S.pick.n],c=(v)=>Math.min(1-f/2,Math.max(f/2,v));return {f,x:c(S.pick.x),y:c(S.pick.y)};}
+function pickPhoto(k,w){
+  const {f,x,y}=pickBox(),h=Math.round(w*k.ratio[1]/k.ratio[0]);
+  return k.src.split("?")[0]+`?fm=jpg&q=85&w=${w}&h=${h}&fit=crop&crop=focalpoint&fp-x=${x.toFixed(3)}&fp-y=${y.toFixed(3)}&fp-z=${(1/f).toFixed(3)}`;
+}
+// the clothes themselves, cut out of the photo
+const outline=(l)=>l.map((s)=>{
+  const p=s.split(" ").map((x)=>x.split(",").map(Number)),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2],at=(n)=>p[n%p.length];
+  return "M"+mid(at(0),at(1))+p.map((_,n)=>`Q${at(n+1)} ${mid(at(n+1),at(n+2))}`).join("")+"Z";
+}).join("");
+function cutCards(k,wait){
+  const c=CUTS[k.id],[w,h]=c.size;
+  return `<div class="bar parts cuts">${c.pieces.map((whole,n)=>{const l=c.card?.[n]||whole;
+    const pts=l.join(" ").split(" ").map((p)=>p.split(",").map(Number)),xs=pts.map((p)=>p[0]),ys=pts.map((p)=>p[1]),x=Math.min(...xs),y=Math.min(...ys);
+    return `<div class="part rise" style="animation-delay:${wait*(500+n*130)}ms"><button data-a="cut" data-v="${n}" aria-pressed="false"><svg viewBox="${x} ${y} ${Math.max(...xs)-x} ${Math.max(...ys)-y}" aria-hidden="true"><clipPath id="cut${n}"><path clip-rule="evenodd" d="${outline(l)}"/></clipPath><image href="${esc(k.big||k.src)}" width="${w}" height="${h}" clip-path="url(#cut${n})"/></svg>${esc(partName(k.parts[n]))}</button><a href="${esc(shopFor(k,k.parts[n]))}" target="_blank" rel="noopener noreferrer" aria-label="Find similar ${esc(k.parts[n])} online">Find similar</a></div>`;
+  }).join("")}</div>`;
+}
+function drawCut(n){
+  const k=byId(S.look),c=CUTS[k.id];if(!c)return;
+  const old=$("cutshade");if(old)old.remove();
+  document.querySelectorAll(".cuts button").forEach((b)=>b.setAttribute("aria-pressed",+b.dataset.v===n));
+  if(n==null)return;
+  const [w,h]=c.size;
+  document.querySelector(".frame .tap").insertAdjacentHTML("beforebegin",`<svg id="cutshade" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path fill-rule="evenodd" d="M0,0H${w}V${h}H0Z${outline(c.pieces[n])}"/></svg>`);
+}
+function drawPick(){
+  const k=S.look&&byId(S.look),ring=$("ring"),card=$("pickcard");if(!k||!ring)return;
+  ring.hidden=card.hidden=!S.pick;$("taphint").hidden=!!S.pick;if(!S.pick)return;
+  const {f,x,y}=pickBox(),who=k.style==="W"?"women\u2019s ":k.style==="M"?"men\u2019s ":"";
+  ring.style.cssText=`left:${(x-f/2)*100}%;top:${(y-f/2)*100}%;width:${f*100}%;height:${f*100}%`;
+  const at=`background-image:url('${k.big||k.src}');background-size:${100/f}%;background-position:${f===1?0:(x-f/2)/(1-f)*100}% ${f===1?0:(y-f/2)/(1-f)*100}%;aspect-ratio:${k.ratio.join("/")}`;
+  card.innerHTML=`<i class="cut" style="${esc(at)}"></i><div><b>This piece</b><div class="size"><button data-a="size" data-v="-1" aria-label="Smaller frame" ${S.pick.n?"":"disabled"}>\u2212</button><button data-a="size" data-v="1" aria-label="Bigger frame" ${S.pick.n<SIZES.length-1?"":"disabled"}>+</button></div></div><a href="${esc("https://lens.google.com/uploadbyurl?url="+encodeURIComponent(pickPhoto(k,800))+"&q="+encodeURIComponent(`buy ${who}clothes like this piece`))}" target="_blank" rel="noopener noreferrer">Find similar</a>`;
 }
 
 // when the feet are cut off in a photo, a pair that goes with the outfit is suggested
@@ -471,9 +511,9 @@ function drawTabs(){
 function drawLook(){
   const k=S.look&&byId(S.look);if(!k){$("look").innerHTML="";return;}
   const on=S.pins.includes(k.id),wait=still()?0:1;
-  $("look").innerHTML=`<div class="dis" id="lookbox" role="dialog" aria-label="${esc(k.name)}"><div class="shot"><div class="frame" style="aspect-ratio:${k.ratio.join("/")}">${k.board?picture(k):`<img alt="${esc(k.name)}" src="${k.big||k.src}" style="background:#234257 url('${k.src}') center/cover"><div class="scan"></div>`}${k.pieces.map((x,n)=>x&&k.at[n]?`<button class="spot pop" data-a="part" data-v="${n}" aria-pressed="false" aria-label="${esc(GARMENTS[x].name)}" style="left:${k.at[n][0]}%;top:${k.at[n][1]}%;animation-delay:${wait*(350+n*150)}ms"><i></i></button>`:"").join("")}</div><button class="round" data-a="close" aria-label="Back" style="left:12px">${icon(P.back)}</button><button class="round ${on?"pinned":""}" id="lookpin" data-a="pin" data-v="${k.id}" aria-pressed="${on}" aria-label="${on?"Remove":"Save"} this look" style="right:12px">${icon(P.hanger)}</button></div><div class="info"><div><b>${esc(k.name)}</b><small>${k.board?`${esc(k.board)} outfit idea`:`Photo by <a href="https://unsplash.com/${k.user?"@"+esc(k.user):esc(k.by)}${REF}" target="_blank" rel="noopener noreferrer">${esc(k.by.replace(/^@/,""))}</a> on <a href="https://unsplash.com/${REF}" target="_blank" rel="noopener noreferrer">Unsplash</a>`}</small></div><span id="lookgroup"></span></div>${k.board||k.at.length?`<div class="bar parts">${k.pieces.map((x,n)=>x&&n!==k.guess&&`<div class="part rise" id="part${n}" style="animation-delay:${wait*(900+n*130)}ms"><button data-a="part" data-v="${n}" aria-pressed="false"><img alt="" src="${GARMENTS[x].src}">${esc(GARMENTS[x].name)}<small>${k.board||isReal(x,k.id)?"":"Similar"}</small></button><a href="${esc(GARMENTS[x].shop)}" target="_blank" rel="noopener noreferrer" aria-label="Find ${esc(GARMENTS[x].name)} on Google">Find on Google</a></div>`).filter(Boolean).join("")}</div>`:`<div class="bar parts">${[["",k.src,"Whole outfit",true],...k.parts.map((x,n)=>{const g=k.pics?.[n],src=g==="sunglasses"?THINGS.glasses:GARMENTS[g]?.src;return [x,src||k.src,partName(x),!src,zoomOn(x)];})].map(([x,src,name,shot,zoom],n)=>`<div class="part rise" style="animation-delay:${wait*(500+n*130)}ms"><a class="card" href="${esc(onGoogle(k,x))}" target="_blank" rel="noopener noreferrer" aria-label="Find ${esc(name)} on Google">${shot?`<i class="closeup"><img alt="" class="shotpic ${zoom||""}" src="${esc(src)}"></i>`:`<img alt="" src="${esc(src)}">`}<b>${esc(name)}</b><span>Find on Google</span></a></div>`).join("")}</div>`}${on?"":'<h2 class="alike">More like this</h2><div id="alike"></div>'}</div>`;
+  $("look").innerHTML=`<div class="dis" id="lookbox" role="dialog" aria-label="${esc(k.name)}"><div class="shot"><div class="frame" style="aspect-ratio:${k.ratio.join("/")}">${k.board?picture(k):`<img alt="${esc(k.name)}" src="${k.big||k.src}" style="background:#234257 url('${k.src}') center/cover"><div class="scan"></div>`}${canPick(k)?`<button class="tap" data-a="pick" aria-label="Choose a piece in the photo"></button><i id="ring" hidden></i><span id="taphint">${CUTS[k.id]?"Tap any piece":"Tap any piece to find it"}</span>`:""}${k.pieces.map((x,n)=>x&&k.at[n]?`<button class="spot pop" data-a="part" data-v="${n}" aria-pressed="false" aria-label="${esc(GARMENTS[x].name)}" style="left:${k.at[n][0]}%;top:${k.at[n][1]}%;animation-delay:${wait*(350+n*150)}ms"><i></i></button>`:"").join("")}</div><button class="round" data-a="close" aria-label="Back" style="left:12px">${icon(P.back)}</button><button class="round ${on?"pinned":""}" id="lookpin" data-a="pin" data-v="${k.id}" aria-pressed="${on}" aria-label="${on?"Remove":"Save"} this look" style="right:12px">${icon(P.hanger)}</button></div><div class="info"><div><b>${esc(k.name)}</b><small>${k.board?`${esc(k.board)} outfit idea`:`Photo by <a href="https://unsplash.com/${k.user?"@"+esc(k.user):esc(k.by)}${REF}" target="_blank" rel="noopener noreferrer">${esc(k.by.replace(/^@/,""))}</a> on <a href="https://unsplash.com/${REF}" target="_blank" rel="noopener noreferrer">Unsplash</a>`}</small></div><span id="lookgroup"></span></div>${canPick(k)?'<div id="pickcard" hidden></div>':""}${k.board||k.at.length?`<div class="bar parts">${k.pieces.map((x,n)=>x&&n!==k.guess&&`<div class="part rise" id="part${n}" style="animation-delay:${wait*(900+n*130)}ms"><button data-a="part" data-v="${n}" aria-pressed="false"><img alt="" src="${GARMENTS[x].src}">${esc(GARMENTS[x].name)}<small>${k.board||isReal(x,k.id)?"":"Similar"}</small></button><a href="${esc(GARMENTS[x].shop)}" target="_blank" rel="noopener noreferrer" aria-label="Find similar to ${esc(GARMENTS[x].name)} on Google">Find similar</a></div>`).filter(Boolean).join("")}</div>`:CUTS[k.id]?cutCards(k,wait):`<div class="bar parts">${[["",k.src,"Whole outfit",true],...k.parts.map((x,n)=>{const g=(canPick(k)?"":k.pics?.[n]),src=g==="sunglasses"?THINGS.glasses:GARMENTS[g]?.src;return [x,src||k.src,partName(x),!src,zoomOn(x,n)];})].map(([x,src,name,shot,zoom],n)=>`<div class="part rise" style="animation-delay:${wait*(500+n*130)}ms"><a class="card" href="${esc(onGoogle(k,x))}" target="_blank" rel="noopener noreferrer" aria-label="Find similar to ${esc(name)} on Google">${shot?`<i class="closeup"><img alt="" class="shotpic ${zoom||""}" src="${esc(src)}"></i>`:`<img alt="" src="${esc(src)}">`}<b>${esc(name)}</b><span>Find similar</span></a></div>`).join("")}</div>`}${on?"":'<h2 class="alike">More like this</h2><div id="alike"></div>'}</div>`;
   if(on)delete WALLS.lookbox;else wall($("alike"),"lookbox",[{list:k.board?boardsFor(k.board,k.style).filter((o)=>o.id!==k.id):similar(k)}]);
-  drawLookState();
+  drawPick();drawLookState();
 }
 function drawPins(id){const on=S.pins.includes(id);document.querySelectorAll(`.pin [data-a=pin][data-v="${id}"]`).forEach((b)=>{b.classList.toggle("pinned",on);b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",(on?"Remove ":"Save ")+byId(id).name);});}
 function drawLookState(){
@@ -518,8 +558,14 @@ const DO={
   place:()=>{S.sheet={type:"place"};drawSheet();},
   locate,retry:loadWeather,
   city:(v)=>{const c=S.results[+v];setPlace({name:c.name,lat:+c.latitude.toFixed(2),lon:+c.longitude.toFixed(2)},false);drawSheet();},
-  open:(v)=>{if(S.look){S.trail.push([S.look,$("lookbox").scrollTop]);}else S.trail=[];S.look=v;S.sel=null;toast("");drawLook();},
-  close:()=>{const back=S.trail.pop();S.look=back?back[0]:null;S.sel=null;drawLook();if(back){const box=$("lookbox");while(WALLS.lookbox&&box.scrollHeight-box.clientHeight<back[1]&&WALLS.lookbox.part<WALLS.lookbox.parts.length)grow(WALLS.lookbox);box.scrollTop=back[1];}},
+  open:(v)=>{if(S.look){S.trail.push([S.look,$("lookbox").scrollTop]);}else S.trail=[];S.look=v;S.sel=S.pick=null;toast("");drawLook();},
+  close:()=>{const back=S.trail.pop();S.look=back?back[0]:null;S.sel=S.pick=null;drawLook();if(back){const box=$("lookbox");while(WALLS.lookbox&&box.scrollHeight-box.clientHeight<back[1]&&WALLS.lookbox.part<WALLS.lookbox.parts.length)grow(WALLS.lookbox);box.scrollTop=back[1];}},
+  cut:(v,e,b)=>{const on=b.getAttribute("aria-pressed")==="true";S.pick=null;drawPick();drawCut(on?null:+v);$("taphint").hidden=!on;},
+  pick:(v,e,b)=>{const q=b.getBoundingClientRect(),keys=!e.detail,c=CUTS[S.look];
+    if(c){const g=document.createElement("canvas").getContext("2d"),n=keys?-1:c.pieces.findIndex((l)=>g.isPointInPath(new Path2D(outline(l)),(e.clientX-q.left)/q.width*c.size[0],(e.clientY-q.top)/q.height*c.size[1],"evenodd"));
+      drawCut(n<0?null:n);$("taphint").hidden=n>=0;if(n>=0)document.querySelector(`.cuts [data-v="${n}"]`).scrollIntoView({behavior:still()?"auto":"smooth",inline:"center",block:"nearest"});return;}
+    S.pick={x:keys?.5:(e.clientX-q.left)/q.width,y:keys?.5:(e.clientY-q.top)/q.height,n:S.pick?S.pick.n:3};drawPick();$("pickcard").scrollIntoView({behavior:still()?"auto":"smooth",block:"nearest"});},
+  size:(v)=>{S.pick.n=Math.min(SIZES.length-1,Math.max(0,S.pick.n+ +v));drawPick();document.querySelector(`#pickcard [data-v="${v}"]`)?.focus({preventScroll:true});},
   part:(v)=>{S.sel=+v;drawLookState();$("part"+v).scrollIntoView({behavior:still()?"auto":"smooth",inline:"center",block:"nearest"});},
   pin:(v)=>{const on=S.pins.includes(v);S.pins=on?S.pins.filter((x)=>x!==v):[v,...S.pins];save();drawToday();if(S.view!=="Lookbook")drawWardrobe();drawPins(v);drawLookState();toast(on?"":S.look===v?"":"Saved to "+groupName(v),v);},
   name:(v)=>{toast("");S.sheet={type:"name",id:v};drawSheet();},
@@ -542,7 +588,7 @@ const DO={
 };
 document.addEventListener("click",(e)=>{
   const b=e.target.closest("[data-a]");
-  if(b)DO[b.dataset.a](b.dataset.v);
+  if(b)DO[b.dataset.a](b.dataset.v,e,b);
 });
 document.addEventListener("submit",(e)=>{if(e.target.id==="askform"){e.preventDefault();ask($("askbox").value);}});
 document.addEventListener("input",(e)=>{

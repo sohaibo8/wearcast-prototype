@@ -193,8 +193,28 @@ main{flex:1 1 0;min-height:0;position:relative}
 .closeup{display:block;flex:none;width:112px;height:112px;margin-bottom:6px;border-radius:14px;overflow:hidden}
 .part .shotpic{margin:0;object-fit:cover;object-position:50% 25%;filter:none}
 .shotpic.mid{object-position:50% 48%;transform:scale(1.35)}
-.shotpic.high{object-position:50% 12%;transform:scale(1.3)}
-.shotpic.low{object-position:50% 78%;transform:scale(1.2)}
+.shotpic.high{object-position:50% 0;transform:scale(1.7);transform-origin:50% 15%}
+.shotpic.low{object-position:50% 80%;transform:scale(1.5);transform-origin:50% 60%}
+.shotpic.chest{object-position:50% 20%;transform:scale(2);transform-origin:50% 45%}
 .shotpic.feet{object-position:50% 100%;transform:scale(1.2)}
 .card:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .told .tip{margin-top:4px;font-weight:600}
+.tap{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}
+.tap:focus-visible{outline:3px solid var(--yellow);outline-offset:-4px}
+#ring{position:absolute;border:3px solid var(--yellow);border-radius:14px;box-shadow:0 0 0 2000px rgba(12,36,54,.45);pointer-events:none;transition:left .18s,top .18s,width .18s,height .18s}
+#taphint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);padding:9px 16px;border-radius:20px;background:rgba(12,36,54,.82);font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;pointer-events:none}
+#ring[hidden],#taphint[hidden],#pickcard[hidden]{display:none}
+#pickcard{margin:4px 16px 10px;padding:10px;border-radius:20px;background:#F4F9FC;color:var(--ink);display:flex;align-items:center;gap:12px}
+#pickcard .cut{flex:none;height:92px;border-radius:12px;background-repeat:no-repeat}
+#pickcard>div{flex:1;min-width:0}
+#pickcard b{font-size:15px}
+.size{display:flex;gap:8px;margin-top:6px}
+.size button{width:44px;height:44px;border-radius:14px;background:#DCE9F1;font-size:22px;font-weight:700}
+.size button:disabled{opacity:.4}
+#pickcard>a{flex:none;height:52px;padding:0 14px;border-radius:16px;background:var(--yellow);color:var(--ink);font-weight:700;font-size:15px;text-decoration:none;display:flex;align-items:center}
+@media (prefers-reduced-motion:reduce){#ring{transition:none}}
+.cuts .part{display:flex;flex-direction:column}
+.cuts .part>button{flex:1}
+.cuts svg{width:116px;height:120px;margin-bottom:8px;filter:drop-shadow(0 3px 5px rgba(18,50,74,.35))}
+.cuts .part:has([aria-pressed=true]){box-shadow:0 0 0 4px var(--yellow)}
+#cutshade{position:absolute;inset:0;width:100%;height:100%;fill:rgba(8,24,38,.8);pointer-events:none}
